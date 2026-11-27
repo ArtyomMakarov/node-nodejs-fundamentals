@@ -2,32 +2,43 @@ import { readdir, readFile, stat, writeFile } from 'fs/promises';
 import path from 'path';
 import { fileURLToPath } from 'url';
 
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+
 const snapshot = async () => {
-  const __dirname = path.dirname(fileURLToPath(import.meta.url));
-  const snapshotFileContent = { rootPath: __dirname, entries: [] };
+  const workspacePath = path.join(__dirname, 'workspace');
+  const snapshotFileContent = { rootPath: workspacePath, entries: [] };
 
   try {
-    const entries = await readdir(__dirname, { withFileTypes: true, recursive: true });
+    const entries = await readdir(workspacePath, { withFileTypes: true, recursive: true });
 
-    for (const entry of entries) {
-      const fullPath = path.join(entry.parentPath, entry.name);
-      const relativePath = path.relative(__dirname, fullPath);
+    const results = await Promise.all(
+      entries.map(async (entry) => {
+        const fullPath = path.join(entry.parentPath, entry.name);
+        const relativePath = path.relative(workspacePath, fullPath);
 
-      if (entry.isDirectory()) {
-        snapshotFileContent.entries.push({ path: relativePath, type: 'directory' });
-      } else if (entry.isFile()) {
-        const { size } = await stat(fullPath);
-        const content = await readFile(fullPath, 'utf-8');
+        if (entry.isDirectory()) {
+          return { path: relativePath, type: 'directory' };
+        } else if (entry.isFile()) {
+          const { size } = await stat(fullPath);
+          const content = await readFile(fullPath, 'Base64');
 
-        snapshotFileContent.entries.push({ path: relativePath, type: 'file', size, content });
-      }
-    }
+          return { path: relativePath, type: 'file', size, content };
+        } else {
+          return null;
+        }
+      }),
+    );
 
-    await writeFile('snapshot.json', JSON.stringify(snapshotFileContent, null, 2));
+    snapshotFileContent.entries = results.filter(Boolean);
+
+    await writeFile(
+      path.join(__dirname, 'snapshot.json'),
+      JSON.stringify(snapshotFileContent, null, 2),
+    );
 
     console.log(`Snapshot saved: ${snapshotFileContent.entries.length} entries`);
-  } catch (error) {
-    console.error(`Error creating snapshot: ${error.message}`);
+  } catch {
+    throw new Error('FS operation failed');
   }
 };
 
