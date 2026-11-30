@@ -1,9 +1,13 @@
 const dynamic = async () => {
-  // Write your code here
-  // Accept plugin name as CLI argument
-  // Dynamically import plugin from plugins/ directory
-  // Call run() function and print result
-  // Handle missing plugin case
+  try {
+    const pluginName = process.argv[2];
+
+    const plugin = await import('./plugins/' + pluginName);
+
+    console.log(plugin.run());
+  } catch (error) {
+    throw new Error('Plugin is not found', error);
+  }
 };
 
 await dynamic();
